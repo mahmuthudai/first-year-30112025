@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07050a">
+<title>Birinci Yılımız</title>
+<style>
+  @font-face { font-family: "Cormorant"; font-style: italic; font-weight: 500; font-display: swap;
+    src: url(assets/serif-latin.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+  @font-face { font-family: "Cormorant"; font-style: italic; font-weight: 500; font-display: swap;
+    src: url(assets/serif-ext.woff2) format("woff2"); unicode-range: U+0100-0130, U+0132-02BA; }
+
+  /* one dark night-garden screen: canvas bouquet, quiet UI floating over it */
+  :root {
+    color-scheme: dark;
+    --bg: #07050a;
+    --ink: #f7f0f4;
+    --mute: rgba(247, 240, 244, .56);
+    --rose: #ff7eb3;
+    --gold: #f2c94c;
+    --glass: rgba(255, 255, 255, .06);
+    --line: rgba(255, 255, 255, .16);
+    --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --serif: "Cormorant", "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+  body { font-family: var(--ui); -webkit-font-smoothing: antialiased; }
+
+  #stage { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: pointer; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* ---- prompt: pulsing orb + whisper text ---- */
+  #prompt { position: absolute; left: 0; right: 0; top: 54%; display: flex; flex-direction: column; align-items: center;
+    gap: 22px; pointer-events: none; transition: opacity .7s ease, transform .7s ease, top .9s ease; }
+  #stage.started #prompt { top: 76%; }
+  #stage.holding #prompt, #stage.done #prompt { opacity: 0; transform: translateY(10px); }
+  .orb { position: relative; width: 74px; height: 74px; }
+  .orb::before, .orb::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, .42); animation: ripple 3s cubic-bezier(.2, .6, .3, 1) infinite; }
+  .orb::after { animation-delay: 1.5s; }
+  .orb .core { position: absolute; inset: 25px; border-radius: 50%;
+    background: radial-gradient(circle, #fff 0 18%, rgba(255, 150, 200, .95) 40%, rgba(255, 126, 179, 0) 72%);
+    animation: breathe 3s ease-in-out infinite; }
+  @keyframes ripple { 0% { transform: scale(.4); opacity: 0; } 20% { opacity: .9; } 100% { transform: scale(1.7); opacity: 0; } }
+  @keyframes breathe { 50% { transform: scale(1.3); opacity: .8; } }
+  .words { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #promptMain { font-size: 13px; font-weight: 500; letter-spacing: .34em; padding-left: .34em; color: var(--ink); }
+  #promptSub { display: flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: .16em; color: var(--mute); }
+  #promptSub svg { width: 14px; height: 14px; flex: none; }
+
+  /* ---- touch ring under the finger ---- */
+  #ring { position: absolute; left: 0; top: 0; width: 112px; height: 112px; margin: -56px 0 0 -56px; pointer-events: none;
+    opacity: 0; transform: translate(var(--x, 50vw), var(--y, 60vh)) scale(.5);
+    transition: opacity .35s ease, transform .45s cubic-bezier(.2, .9, .2, 1); }
+  #stage.holding #ring { opacity: 1; transform: translate(var(--x, 50vw), var(--y, 60vh)) scale(1); }
+  #ring svg { width: 100%; height: 100%; overflow: visible; }
+  #ring .halo { fill: url(#haloGrad); animation: breathe 1.6s ease-in-out infinite; transform-origin: 56px 56px; }
+  #ring .track { fill: none; stroke: rgba(255, 255, 255, .13); stroke-width: 1.5; }
+  #ring .arc { fill: none; stroke: url(#arcGrad); stroke-width: 2.5; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 56px 56px;
+    filter: drop-shadow(0 0 5px rgba(255, 126, 179, .9)); }
+  #ring .dot { fill: #fff; }
+
+  /* ---- final words ---- */
+  #final { position: absolute; left: 24px; right: 24px; bottom: calc(env(safe-area-inset-bottom) + 44px); text-align: center;
+    font-family: var(--serif); font-style: italic; font-weight: 500; font-size: 28px; line-height: 1.28; pointer-events: none;
+    visibility: hidden; text-shadow: 0 0 24px rgba(255, 126, 179, .25); }
+  #stage.done #final { visibility: visible; }
+  #final span { display: block; opacity: 0; filter: blur(10px); transform: translateY(10px); }
+  #stage.done #final span { animation: reveal 2s ease forwards; }
+  #stage.done #final span:nth-child(2) { animation-delay: 1.2s; }
+  #stage.done #final span:nth-child(3) { animation-delay: 2.6s; }
+  #final .last { margin-top: 6px; background: linear-gradient(90deg, #ffb3d1, var(--gold)); -webkit-background-clip: text;
+    background-clip: text; color: transparent; }
+  @keyframes reveal { to { opacity: 1; filter: blur(0); transform: none; } }
+
+  /* ---- controls (after a full spin) ---- */
+  #controls { position: absolute; top: calc(env(safe-area-inset-top) + 18px); right: calc(env(safe-area-inset-right) + 18px);
+    display: flex; gap: 12px; opacity: 0; visibility: hidden; transform: translateY(-8px);
+    transition: opacity .8s ease, transform .8s ease, visibility 0s linear .8s; }
+  #stage.spun #controls { opacity: 1; visibility: visible; transform: none; transition: opacity .8s ease, transform .8s ease; }
+  .btn { width: 46px; height: 46px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--glass);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--ink); display: grid; place-items: center;
+    cursor: pointer; transition: transform .2s ease, background .3s ease, border-color .3s ease; }
+  .btn svg { width: 19px; height: 19px; }
+  .btn:active { transform: scale(.9); }
+  .btn:focus-visible { outline: 2px solid var(--rose); outline-offset: 3px; }
+  #voiceBtn.playing { border-color: rgba(255, 126, 179, .6); background: rgba(255, 126, 179, .14); }
+  #voiceBtn .i-pause, #voiceBtn.playing .i-play { display: none; }
+  #voiceBtn.playing .i-pause { display: block; }
+
+  /* ---- drag-to-inspect hint (top-left, beside the controls) ---- */
+  #dragHint { position: absolute; top: calc(env(safe-area-inset-top) + 18px); left: calc(env(safe-area-inset-left) + 18px);
+    height: 46px; display: flex; align-items: center; gap: 9px; font-size: 11px; letter-spacing: .16em; color: var(--mute);
+    pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(-6px);
+    transition: opacity .4s ease, transform .4s ease, visibility 0s linear .4s; }
+  #dragHint svg { width: 18px; height: 18px; animation: nudge 2.4s ease-in-out infinite; }
+  @keyframes nudge { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+  #stage.spun:not(.dragged) #dragHint { opacity: 1; visibility: visible; transform: none; transition: opacity .8s ease .6s, transform .8s ease .6s; }
+  #stage.done { cursor: grab; }
+  #stage.done:active { cursor: grabbing; }
+
+  @media (orientation: landscape) and (max-height: 520px) {
+    #final { left: auto; right: 5vw; width: 36vw; bottom: 32%; font-size: 24px; }
+    #stage.started #prompt { top: 70%; left: auto; right: 5vw; width: 36vw; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .orb::before, .orb::after, .orb .core, #ring .halo, #dragHint svg { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+
+  <div id="prompt" aria-live="polite">
+    <div class="orb"><div class="core"></div></div>
+    <div class="words">
+      <div id="promptMain">dokun</div>
+      <div id="promptSub">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/></svg>
+        <span id="promptSubText">sesi aç</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="ring" aria-hidden="true">
+    <svg viewBox="0 0 112 112">
+      <defs>
+        <radialGradient id="haloGrad"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#ff7eb3" stop-opacity=".25"/><stop offset="1" stop-color="#ff7eb3" stop-opacity="0"/></radialGradient>
+        <linearGradient id="arcGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb3d1"/><stop offset="1" stop-color="#f2c94c"/></linearGradient>
+      </defs>
+      <circle class="halo" cx="56" cy="56" r="40"/>
+      <circle class="track" cx="56" cy="56" r="38"/>
+      <circle class="arc" cx="56" cy="56" r="38" stroke-dasharray="238.76" stroke-dashoffset="238.76"/>
+      <circle class="dot" cx="56" cy="56" r="3"/>
+    </svg>
+  </div>
+
+  <div id="final"><span>Birinci yılımız kutlu olsun</span> <span>sevgilim, seni çok ama çok</span> <span class="last">seviyorum.</span></div>
+
+  <div id="dragHint">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 4 0 0 0 18 0"/><path d="M18 9l3 3-3 3"/><path d="M12 3v6"/></svg>
+    <span>sürükle, her açıdan bak</span>
+  </div>
+
+  <div id="controls">
+    <button class="btn" id="voiceBtn" type="button" aria-label="sesi tekrar dinle">
+      <svg class="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+      <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/></svg>
+    </button>
+    <button class="btn" id="resetBtn" type="button" aria-label="baştan başlat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+    </button>
+  </div>
+</div>
+<audio id="voice" src="assets/voice.mp3" preload="auto" playsinline></audio>
+<script src="bouquet.js"></script>
+<script src="bloom.js"></script>
+</body>
+</html>
